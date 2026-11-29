@@ -182,3 +182,21 @@
     start();
   }
 })();
+
+// GTA RANKING DIAGNOSTIC
+(function () {
+  const badge = document.createElement("div");
+  badge.textContent = "GTA JS LOADED";
+  badge.style.cssText = `
+    position: fixed;
+    top: 10px;
+    right: 10px;
+    z-index: 999999;
+    background: #00ff66;
+    color: black;
+    padding: 8px 12px;
+    font: bold 14px Arial;
+  `;
+  document.body.appendChild(badge);
+  console.log("GTA RANKING JAVASCRIPT LOADED");
+})();
