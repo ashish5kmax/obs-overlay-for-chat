@@ -183,20 +183,52 @@
   }
 })();
 
-// GTA RANKING DIAGNOSTIC
+// TEMPORARY GTA CONNECTION TEST
 (function () {
-  const badge = document.createElement("div");
-  badge.textContent = "GTA JS LOADED";
-  badge.style.cssText = `
-    position: fixed;
-    top: 10px;
-    right: 10px;
-    z-index: 999999;
-    background: #00ff66;
-    color: black;
-    padding: 8px 12px;
-    font: bold 14px Arial;
-  `;
-  document.body.appendChild(badge);
-  console.log("GTA RANKING JAVASCRIPT LOADED");
+  const panel = document.createElement("div");
+  panel.id = "gta-debug-panel";
+  panel.style.cssText =
+    "position:fixed;top:45px;right:10px;z-index:999999;background:#111;color:#00ff66;padding:12px;font:13px Arial;line-height:1.8;border:1px solid #00ff66;";
+  panel.innerHTML = "GTA DEBUG<br>Starting...";
+  document.body.appendChild(panel);
+
+  const session = new URLSearchParams(location.search).get("session");
+
+  function update(message) {
+    panel.innerHTML = "GTA DEBUG<br>" + message;
+  }
+
+  if (!session) {
+    update("ERROR: Session missing");
+    return;
+  }
+
+  update("Session found<br>Connecting to SSN...");
+
+  const ws = new WebSocket(
+    `wss://io.socialstream.ninja/join/${session}/4`
+  );
+
+  ws.onopen = () => update("WebSocket CONNECTED<br>Waiting for chat...");
+  ws.onerror = () => update("WebSocket ERROR");
+  ws.onclose = () => update("WebSocket DISCONNECTED");
+
+  ws.onmessage = (event) => {
+    let data;
+    try {
+      data = JSON.parse(event.data);
+    } catch {
+      return;
+    }
+
+    if (data.type === "youtube" && data.userid) {
+      update(
+        "WebSocket CONNECTED<br>" +
+        "YouTube event RECEIVED<br>" +
+        "User: " + data.chatname + "<br>" +
+        "Rows found: " +
+        document.querySelectorAll(".highlight-chat, .message").length
+      );
+    }
+  };
 })();
