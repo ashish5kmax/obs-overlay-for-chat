@@ -1,16 +1,17 @@
-
 (function () {
   "use strict";
 
   const API_URL = "http://127.0.0.1:3000";
   const params = new URLSearchParams(window.location.search);
-  const sessionID = params.get("session");
+  const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+  const sessionID = params.get("session") || hashParams.get("session");
 
   const pendingMessages = [];
   const processedRows = new WeakSet();
 
   function normalize(value) {
     return (value || "")
+      .replace(/^@+/, "")
       .replace(/\s+/g, " ")
       .trim()
       .toLowerCase();
@@ -36,47 +37,56 @@
     }
 
     const result = await response.json();
-    return result.rank;
+    return Array.isArray(result.rank) ? result.rank[0] : result.rank;
   }
 
   function getAvatarWrapper(row) {
-    return row.querySelector(
-      ".hl-img, .avatar-wrapper"
-    ) || row.querySelector(":scope > img.hl-profile-pic");
+    return (
+      row.querySelector(".hl-img, .avatar-wrapper") ||
+      row.querySelector(":scope > img.hl-profile-pic") ||
+      row.querySelector("img")
+    );
   }
 
   function addStars(row, level) {
     const avatar = getAvatarWrapper(row);
-    if (!avatar || row.querySelector(".gta-stars")) return;
+    if (!avatar || row.querySelector(".gta-stars")) {
+      console.warn("GTA Stars: Could not find avatar or stars already exist", { row, avatar });
+      return;
+    }
+
+    const target =
+      avatar.tagName === "IMG" && avatar.parentElement ? avatar.parentElement : avatar;
 
     const stars = document.createElement("span");
     stars.className = `gta-stars gta-level-${level}`;
     stars.textContent = "★".repeat(level);
     stars.setAttribute("aria-label", `${level} GTA stars`);
 
-    if (getComputedStyle(avatar).position === "static") {
-      avatar.style.position = "relative";
+    if (getComputedStyle(target).position === "static") {
+      target.style.position = "relative";
     }
 
-    avatar.appendChild(stars);
+    target.appendChild(stars);
+    console.log("GTA Stars: Added level", level, "to", row);
   }
 
   async function applyRank(row, userId) {
     if (processedRows.has(row)) return;
-
     processedRows.add(row);
 
     try {
-      // Give the Node server time to record this chat message.
-      await new Promise(resolve => setTimeout(resolve, 1100));
+      await new Promise((resolve) => setTimeout(resolve, 1100));
 
       const rank = await getViewerRank(userId);
+      const count = rank?.chat_count;
+      if (count == null) {
+        console.warn("GTA Stars: Missing chat_count in rank response", rank);
+        return;
+      }
 
-      if (!rank || rank.chat_count == null) return;
-
-      const level = getLevel(Number(rank.chat_count));
+      const level = rank?.star_level ? Number(rank.star_level) : getLevel(Number(count));
       addStars(row, level);
-
     } catch (error) {
       processedRows.delete(row);
       console.warn("GTA rank lookup failed:", error.message);
@@ -84,12 +94,11 @@
   }
 
   function scanMessages() {
-    const rows = document.querySelectorAll(
-      ".highlight-chat, .message"
-    );
+    const rows = document.querySelectorAll(".highlight-chat, .message");
 
-    for (const event of pendingMessages) {
-      const row = Array.from(rows).find(candidate => {
+    for (let i = pendingMessages.length - 1; i >= 0; i--) {
+      const event = pendingMessages[i];
+      const row = Array.from(rows).find((candidate) => {
         if (processedRows.has(candidate)) return false;
 
         const name = candidate.querySelector(".hl-name, .name-bg");
@@ -105,26 +114,26 @@
 
       if (row) {
         applyRank(row, event.userId);
-        pendingMessages.splice(pendingMessages.indexOf(event), 1);
+        pendingMessages.splice(i, 1);
+      } else {
+        console.debug("GTA Stars: No matching DOM row yet for", event, "Rows found:", rows.length);
       }
     }
   }
 
   function connectSSN() {
     if (!sessionID) {
-      console.error("GTA Stars: SSN session ID not found in Dock URL.");
+      console.error("GTA Stars: SSN session ID not found in URL.", window.location.href);
       return;
     }
 
-    const ws = new WebSocket(
-      `wss://io.socialstream.ninja/join/${sessionID}/4`
-    );
+    const ws = new WebSocket(`wss://io.socialstream.ninja/join/${sessionID}/4`);
 
     ws.addEventListener("open", () => {
-      console.log("GTA Stars: Connected to SSN!");
+      console.log("GTA Stars: Connected to SSN!", sessionID);
     });
 
-    ws.addEventListener("message", event => {
+    ws.addEventListener("message", (event) => {
       try {
         const data = JSON.parse(event.data);
 
@@ -133,7 +142,9 @@
           !data.userid ||
           !data.chatmessage ||
           !data.chatname
-        ) return;
+        ) {
+          return;
+        }
 
         pendingMessages.push({
           userId: data.userid,
@@ -141,13 +152,11 @@
           message: data.chatmessage
         });
 
-        // Keep the pending queue bounded.
         while (pendingMessages.length > 100) {
           pendingMessages.shift();
         }
 
         scanMessages();
-
       } catch (error) {
         console.warn("GTA Stars: Message processing error", error);
       }
@@ -172,7 +181,6 @@
     });
 
     connectSSN();
-
     console.log("GTA Chat Stars initialized!");
   }
 
