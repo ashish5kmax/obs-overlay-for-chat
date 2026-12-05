@@ -25,9 +25,9 @@
 
   function getLevel(count) {
     if (count >= 1000) return 6;
-    if (count >= 500) return 5;
-    if (count >= 400) return 4;
-    if (count >= 100) return 3;
+    if (count >= 400) return 5;
+    if (count >= 100) return 4;
+    if (count >= 50) return 3;
     if (count >= 20) return 2;
     return 1;
   }
@@ -98,9 +98,7 @@
       const count = rank?.chat_count;
       if (count == null) return;
 
-      const level = rank?.star_level
-        ? Number(rank.star_level)
-        : getLevel(Number(count));
+      const level = getLevel(Number(count));
       addStars(row, level);
     } catch (error) {
       processedRows.delete(row);
